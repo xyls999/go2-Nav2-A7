@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<robot name="go2_minimal">
+  <!-- Keep base_link as the navigation/TF coordinate frame.  The visible body
+       is a separate fixed link so RViz cannot lose the chassis when base_link
+       display state is toggled or reloaded. -->
+  <link name="base_link"/>
+  <link name="body_shell">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- Compact body shell; navigation footprint is configured separately. -->
+      <geometry><box size="0.32 0.16 0.12"/></geometry>
+      <material name="go2_body_visible"><color rgba="1.0 0.42 0.05 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="base_to_body_shell" type="fixed"><parent link="base_link"/><child link="body_shell"/><origin xyz="0 0 0.28" rpy="0 0 0"/></joint>
+  <link name="front_marker">
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.045 0.16 0.035"/></geometry>
+      <material name="go2_front"><color rgba="0.0 0.55 1.0 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="base_to_front_marker" type="fixed"><parent link="base_link"/><child link="front_marker"/><origin xyz="0.17 0 0.26" rpy="0 0 0"/></joint>
+  <link name="utlidar_lidar">
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><cylinder radius="0.055" length="0.06"/></geometry>
+      <material name="lidar"><color rgba="0.95 0.55 0.12 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="base_to_utlidar_lidar_joint" type="fixed"><parent link="base_link"/><child link="utlidar_lidar"/><origin xyz="0.22 0 0.43" rpy="0 0 0"/></joint>
+  <link name="front_left_leg"><visual><origin xyz="0 0 -0.18" rpy="0 0 0"/><geometry><cylinder radius="0.025" length="0.36"/></geometry><material name="leg"><color rgba="0.08 0.08 0.08 1"/></material></visual></link>
+  <joint name="base_to_front_left_leg" type="fixed"><parent link="base_link"/><child link="front_left_leg"/><origin xyz="0.11 0.08 0.15" rpy="0 0 0"/></joint>
+  <link name="front_right_leg"><visual><origin xyz="0 0 -0.18" rpy="0 0 0"/><geometry><cylinder radius="0.025" length="0.36"/></geometry><material name="leg"><color rgba="0.08 0.08 0.08 1"/></material></visual></link>
+  <joint name="base_to_front_right_leg" type="fixed"><parent link="base_link"/><child link="front_right_leg"/><origin xyz="0.11 -0.08 0.15" rpy="0 0 0"/></joint>
+  <link name="rear_left_leg"><visual><origin xyz="0 0 -0.18" rpy="0 0 0"/><geometry><cylinder radius="0.025" length="0.36"/></geometry><material name="leg"><color rgba="0.08 0.08 0.08 1"/></material></visual></link>
+  <joint name="base_to_rear_left_leg" type="fixed"><parent link="base_link"/><child link="rear_left_leg"/><origin xyz="-0.11 0.08 0.15" rpy="0 0 0"/></joint>
+  <link name="rear_right_leg"><visual><origin xyz="0 0 -0.18" rpy="0 0 0"/><geometry><cylinder radius="0.025" length="0.36"/></geometry><material name="leg"><color rgba="0.08 0.08 0.08 1"/></material></visual></link>
+  <joint name="base_to_rear_right_leg" type="fixed"><parent link="base_link"/><child link="rear_right_leg"/><origin xyz="-0.11 -0.08 0.15" rpy="0 0 0"/></joint>
+</robot>
