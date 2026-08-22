@@ -1,388 +1,353 @@
-# GO2-Patrol-Nav
+# Go2 Nav2 A9 启动与系统详细说明
 
-> 当前 A9 实机导航版本的启动命令、运行架构、关键参数和完整路径请先阅读
-> **[《A9 启动与系统详细说明》](START_AND_ARCHITECTURE.md)**。历史调试与现场修改记录见
-> [LHY_NEW_CORE_RECORD.md](LHY_NEW_CORE_RECORD.md)。
+本文档对应 2026-08-23 保存的 Unitree Go2 实机版本。部署根目录固定为：
 
-<p align="center">
-  <img src="https://img.shields.io/badge/ROS2-Foxy-blue?style=flat-square&logo=ros" alt="ROS2 Foxy">
-  <img src="https://img.shields.io/badge/Python-3.8-blue?style=flat-square&logo=python" alt="Python 3.8">
-  <img src="https://img.shields.io/badge/YOLO-v5-green?style=flat-square" alt="YOLOv5">
-  <img src="https://img.shields.io/badge/WebRTC-Ready-orange?style=flat-square" alt="WebRTC">
-  <img src="https://img.shields.io/badge/Ubuntu-20.04-orange?style=flat-square&logo=ubuntu" alt="Ubuntu 20.04">
-</p>
-
-<p align="center">
-  <img src="assets/go2_robot.png" alt="Unitree Go2 Robot" width="400">
-</p>
-
-一个基于 **Unitree Go2** 四足机器人的智能巡检导航系统，集成 SLAM 建图、自主导航、目标检测和实时远程控制功能。
-
-## 功能特性
-
-- **SLAM 建图** - 基于 SLAM Toolbox 的实时 2D 地图构建
-- **自主导航** - 支持 Nav2 的路径规划与自主避障
-- **目标检测** - 基于 YOLOv5 的实时目标识别与监控
-- **远程控制** - 通过 WebRTC 实现低延迟音视频传输与远程操控
-- **路径管理** - 支持路径规划、录制、回放和仿真
-- **Web 控制台** - 基于浏览器的可视化控制界面
-
-## 系统架构
-
-```
-go2-patrol-nav/
-├── go2_launch_sh/          # 启动脚本与 Web 控制台
-├── go2_ros2_ws/           # ROS2 工作空间 (核心功能包)
-│   ├── go2_core           # 核心功能包
-│   ├── go2_slam           # SLAM 建图
-│   ├── go2_navigation     # 导航与路径规划
-│   ├── go2_perception     # 感知处理 (点云、激光雷达)
-│   └── go2_ros2_toolbox/  # ROS2 工具包源码
-├── go2_webrtc_connect/    # WebRTC 通信模块
-├── Target_Detect/         # YOLOv5 目标检测模块
-├── unitree_ros2/          # Unitree ROS2 接口
-└── unitree_sdk2/          # Unitree SDK2
+```text
+/home/unitree/lhy-new
 ```
 
-### 硬件连接
+系统环境为 Ubuntu 20.04、ROS2 Foxy、CycloneDDS，默认使用网卡 `eth0`、ROS Domain ID `0`。当前导航地图为 `/home/unitree/lhy-new/maps/map_2.yaml`，栅格分辨率为 0.05m。
 
-<p align="center">
-  <img src="assets/connection.png" alt="硬件连接示意图" width="500">
-</p>
+## 1. 最常用的启动命令
 
-- **Go2 机器人** 通过 **网线** 连接到 **控制电脑**
-- 默认 IP: `192.168.123.161`
-- 确保机器人和电脑在同一网段
-
-## 快速开始
-
-### 环境要求
-
-| 组件 | 配置要求 | 说明 |
-|------|---------|------|
-| **操作系统** | Ubuntu 20.04 LTS | **仅支持 20.04** |
-| **ROS2** | Foxy | Ubuntu 20.04 对应的 ROS2 版本 |
-| **Python** | 3.8 | Ubuntu 20.04 自带 |
-| **机器人** | Unitree Go2 EDU | 四足机器人 |
-
-> **⚠️ 注意**: 本项目**仅支持 Ubuntu 20.04 + ROS2 Foxy**，在其他系统版本上可能无法正常运行。
-
-### 依赖安装
-
-**系统要求：Ubuntu 20.04 + ROS2 Foxy**
+### 1.1 检查后启动（推荐）
 
 ```bash
-# 1. 安装 ROS2 Foxy
-# 参考 DEPLOYMENT.md 中的详细安装步骤
-
-# 2. 安装 ROS2 依赖包
-sudo apt update
-sudo apt install -y ros-foxy-navigation2 ros-foxy-slam-toolbox \
-    ros-foxy-nav2-bringup ros-foxy-rviz2
-
-# 3. 安装 Python 依赖
-pip install torch torchvision opencv-python aiortc aiohttp numpy pyyaml \
-    watchdog matplotlib scipy
+bash /home/unitree/lhy-new/scripts/start_go2_nav2_ready.sh
 ```
 
-### 项目配置
+该脚本是正常实机使用入口，会依次检查：
 
-1. **克隆仓库**
-```bash
-git clone https://github.com/你的用户名/GO2-Patrol-Nav.git
-cd GO2-Patrol-Nav
+1. 地图 YAML 是否存在；
+2. 官方 `/utlidar/cloud` 是否有真实样本；
+3. `/utlidar/cloud_deskewed` 是否有真实样本；
+4. `/utlidar/robot_odom` 是否有真实样本；
+5. 启动 Nav2、雷达转换、安全过滤和 RViz；
+6. 检查最终 `/scan` 是否成功生成。
+
+任一传感器检查失败时，脚本会输出具体错误并拒绝启动导航；如果 Nav2 启动后没有 `/scan`，脚本会主动停止导航。
+
+默认行为已经写进脚本：
+
+```text
+LHY_RESTORE_POSE=1   恢复上次保存的 AMCL 位姿
+LHY_AUTO_STAND=0     不自动让真机站立
 ```
 
-2. **修改配置路径** ⚠️
-
-编辑以下文件，替换为你的实际路径：
-
-**启动脚本路径修改：**
-```bash
-# 修改 go2_launch_sh/*.sh 中的路径
-# 原: cd ~/go2_ros2_ws
-# 改为: cd /你的实际路径/go2_ros2_ws
-
-# 原: /home/lxc/anaconda3/envs/video/bin/python
-# 改为: 你的Python解释器路径 (如: /usr/bin/python3 或 conda环境路径)
-```
-
-**路径执行器IP修改：**
-```python
-# 修改 go2_ros2_ws/path_runner.py 第145行
-# 原: conn = Go2WebRTCConnection(WebRTCConnectionMethod.LocalSTA, ip="192.168.123.161")
-# 改为: 你的Go2机器人的实际IP地址
-```
-
-### 构建ROS2工作空间
+指定其他地图：
 
 ```bash
-cd go2_ros2_ws
-
-# 安装ROS2依赖
-rosdep install --from-paths src --ignore-src -r -y
-
-# 编译
-colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
-
-#  source环境
-source install/setup.bash
-
-# (可选) 添加到.bashrc
-echo "source $(pwd)/install/setup.bash" >> ~/.bashrc
+bash /home/unitree/lhy-new/scripts/start_go2_nav2_ready.sh \
+  /home/unitree/lhy-new/maps/map_2.yaml
 ```
 
-### 启动机器人
-
-#### 1. SLAM建图模式
+### 1.2 直接启动（跳过启动前传感器检查）
 
 ```bash
-# 启动机器人核心和SLAM
-./go2_launch_sh/1_slam.sh
-
-# 在RViz中查看地图
-rviz2 -d go2_ros2_ws/src/go2_ros2_toolbox/go2_slam/config/slam.rviz
-
-# 控制机器人移动以扫描环境
-# 使用手柄或WebRTC控制台
+bash /home/unitree/lhy-new/scripts/start_nav2_with_rviz.sh
 ```
 
-**SLAM 建图效果：**
+该入口用于已知雷达正常或需要诊断 ROS 图的情况。它仍会启动同一套 Nav2 和 RViz，但不会因为启动前传感器检查失败而退出。正常实机运行优先使用检查版。
 
-<p align="center">
-  <img src="assets/slam_mapping.png" alt="SLAM建图效果" width="600">
-</p>
-
-机器人在环境中移动，实时构建2D地图。
-
-#### 2. 保存地图
+### 1.3 停止
 
 ```bash
-# 保存当前地图
-ros2 service call /slam_toolbox/save_map slam_toolbox/srv/SaveMap \
-    "name: {data: '/path/to/save/map.yaml'}"
+bash /home/unitree/lhy-new/scripts/stop_nav2.sh
 ```
 
-#### 3. 路径规划
+停止脚本会先尝试发送零速度，再停止 Nav2、Go2 底层桥、点云转换、安全过滤、AMCL 位姿记录、Robot State Publisher、RViz 模型关节发布器及局部地图辅助节点。
+
+## 2. RViz 和人工操作
+
+浏览器打开：
+
+```text
+http://10.163.184.245:6080/vnc.html
+```
+
+RViz 配置：
+
+```text
+/home/unitree/lhy-new/config/nav2_lhy_new.rviz
+```
+
+常用操作：
+
+- `2D Pose Estimate`：在地图上按住拖动，设置狗的实际位置和朝向；定位严重错误时必须先做这一步。
+- `Navigation2 Goal`：在目标位置按住拖动，箭头方向就是严格要求的最终朝向。
+- `Waypoint mode`：进入多点模式，按顺序布置目标点后发送。
+- `LocalPlan`：DWB 当前局部轨迹。
+- `GlobalPlan`：NavFn 全局路径。
+- `LaserScan`：红色实时雷达点；青紫色栅格是局部代价地图，不是原始点云。
+
+当前到点判定为位置误差不超过 0.06m、方向误差不超过 0.035rad（约 2°），并要求线速度和角速度都低于 0.04 后才宣布成功。
+
+## 3. 编译与首次部署
+
+仓库应放在固定路径：
 
 ```bash
-# 加载地图并进行路径规划
-cd go2_ros2_ws
-python3 path_planner.py map.yaml
-
-# 使用说明:
-# - 左键点击并拖动: 设置路径点和朝向
-# - 空格/Enter: 确认当前点
-# - 右键: 撤销上一个点
-# - ESC: 取消临时点
-# - Q: 保存并退出
+cd /home/unitree
+git clone https://github.com/xyls999/go2-Nav2-A9.git lhy-new
+cd /home/unitree/lhy-new
 ```
 
-**路径规划效果：**
-
-<p align="center">
-  <img src="assets/path_planning.png" alt="路径规划效果" width="400">
-</p>
-
-蓝色点为规划的路径点，红色箭头为起点，绿色箭头为终点。
-
-生成的 `commands.yaml` 包含机器人执行指令。
-
-#### 4. 执行巡检路径
+安装 ROS2 Foxy/Nav2、CycloneDDS 和项目依赖后执行：
 
 ```bash
-# 仿真模式 (不连接真实机器人)
-./go2_launch_sh/3_path_run.sh
-# 选择仿真选项
-
-# 真实执行 (连接Go2机器人)
-# 确保:
-# 1. 已修改path_runner.py中的IP地址
-# 2. 机器人已开机并连接同一网络
-# 3. 在commands.yaml所在目录运行
+bash /home/unitree/lhy-new/scripts/build.sh
 ```
 
-#### 5. 目标检测
+等价核心命令：
 
 ```bash
-# 启动目标检测监控
-./go2_launch_sh/4_target_detect.sh
-
-# 检测系统会监控 ./img/pred 目录中的新图片
-# 检测结果保存到:
-#   - ./img/true/  (检测到目标)
-#   - ./img/false/ (未检测到目标)
+cd /home/unitree/lhy-new/go2_ros2_ws
+source /home/unitree/lhy-new/scripts/env.sh
+colcon build --symlink-install --parallel-workers 2 \
+  --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
 
-## 模块详情
+环境脚本会加载：
 
-### 启动脚本 (`go2_launch_sh/`)
+```text
+/opt/ros/foxy/setup.bash
+/home/unitree/cyclonedds_ws/install/setup.bash（存在时）
+/home/unitree/lhy-new/go2_ros2_ws/install/setup.bash（存在时）
+```
 
-| 脚本 | 功能 | 说明 |
-|------|------|------|
-| `1_slam.sh` | 启动 SLAM 建图 | 启动go2_core和slam_toolbox |
-| `2_path_plan.sh` | 启动路径规划GUI | 交互式路径规划工具 |
-| `3_path_run.sh` | 执行巡检路径 | 支持仿真和真实执行 |
-| `4_target_detect.sh` | 启动目标检测 | 基于YOLOv5的实时监控 |
-| `dashboard.html` | Web 控制面板 | 浏览器远程控制界面 |
+并设置：
 
-### ROS2 功能包 (`go2_ros2_ws/`)
+```text
+RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+CYCLONEDDS_URI=eth0
+PYTHONPATH=/home/unitree/lhy-new/go2_webrtc_connect
+ROS_DOMAIN_ID=0
+```
 
-- **go2_core**: 机器人核心控制与视频流处理
-- **go2_slam**: 基于 SLAM Toolbox 的地图构建
-- **go2_navigation**: Nav2 导航配置与参数
-- **go2_perception**: 点云处理与激光雷达数据转换
-- **go2_sport_api**: 运动控制 API 接口
+## 4. 当前运行架构
 
-### 目标检测 (`Target_Detect/`)
+```text
+Unitree Go2 4D LiDAR
+  ├─ /utlidar/cloud
+  ├─ /utlidar/cloud_deskewed
+  └─ /utlidar/robot_odom
+          │
+          ▼
+cloud_accumulation
+  - 时间匹配点云与 LIO 位姿
+  - 地面/自体/孤立点过滤
+  - 当前配置严格单帧，不跨帧积累
+          │ /trans_cloud
+          ▼
+pointcloud_to_laserscan
+          │ /scan (frame: utlidar_lidar)
+          ├──────────────► AMCL ─► map -> odom
+          ├──────────────► local_costmap obstacle_layer
+          └──────────────► cmd_vel_safety_filter
 
-基于 YOLOv5 的目标检测系统：
+map_2.yaml ─► map_server ─► AMCL / global_costmap / local rear static layer
+
+RViz Goal
+  └─► bt_navigator
+       └─► NavFn global planner
+            └─► DWB local planner ─► /cmd_vel_nav
+                                      │
+                                      ▼
+                              cmd_vel_safety_filter
+                                      │ /cmd_vel
+                                      ▼
+                                Go2 motion bridge
+```
+
+## 5. 关键模块与路径
+
+| 功能 | 路径 |
+|---|---|
+| 检查版一键启动 | `/home/unitree/lhy-new/scripts/start_go2_nav2_ready.sh` |
+| 直接一键启动 | `/home/unitree/lhy-new/scripts/start_nav2_with_rviz.sh` |
+| 底层 Nav2 启动 | `/home/unitree/lhy-new/scripts/start_nav2.sh` |
+| 停止全部导航 | `/home/unitree/lhy-new/scripts/stop_nav2.sh` |
+| ROS2 环境 | `/home/unitree/lhy-new/scripts/env.sh` |
+| 编译脚本 | `/home/unitree/lhy-new/scripts/build.sh` |
+| 总 launch | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_navigation/launch/go2_nav2_lhy_new.launch.py` |
+| Nav2 参数 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_navigation/config/nav2_params_lhy_new.yaml` |
+| 无任意旋转行为树 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_navigation/config/navigate_w_replanning_no_spin.xml` |
+| 点云处理 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_perception/src/cloud_accumulation.cpp` |
+| 点云转 LaserScan launch | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_perception/launch/go2_pointcloud_process.launch.py` |
+| 速度安全过滤 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_core/go2_core/cmd_vel_safety_filter.py` |
+| 雷达-地图一致性守护 | `/home/unitree/lhy-new/scripts/refine_initial_pose.py` |
+| 后方静态地图补盲 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_core/go2_core/local_static_map_clearer.py` |
+| AMCL 位姿记录 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_ros2_toolbox/go2_core/go2_core/amcl_pose_recorder.py` |
+| 当前地图 | `/home/unitree/lhy-new/maps/map_2.yaml`、`map_2.pgm` |
+| RViz 配置 | `/home/unitree/lhy-new/config/nav2_lhy_new.rviz` |
+| 真实 Go2 URDF | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_description/urdf/go2_description.urdf` |
+| Go2 DAE 网格 | `/home/unitree/lhy-new/go2_ros2_ws/src/go2_description/dae/` |
+| 显示用站姿发布 | `/home/unitree/lhy-new/scripts/go2_visual_joint_state.py` |
+| 核心现场记录 | `/home/unitree/lhy-new/LHY_NEW_CORE_RECORD.md` |
+
+修改源码参数后必须重新编译；运行时实际读取的是 `go2_ros2_ws/install/...` 下的安装结果。
+
+## 6. 当前导航配置概要
+
+### 全局规划
+
+- 规划器：`nav2_navfn_planner/NavfnPlanner`。
+- 全局代价地图：只有 `StaticLayer`，没有全局膨胀层。
+- 目的：尽量不让软代价把柱间窄道封死，并保留 RViz 目标的最终四元数朝向。
+
+### 局部规划和避障
+
+- 控制器：DWB Local Planner。
+- 局部坐标系：`odom`，滚动窗口。
+- 局部层：后方静态补盲层、实时雷达 ObstacleLayer、极薄 InflationLayer。
+- `observation_persistence=0.0`：雷达障碍不跨时间保留。
+- `inflation_radius=0.03m`：局部软膨胀为 3cm。
+- `sim_time=0.9s`：缩短推演距离，允许在密集柱间频繁闭环修正。
+- 规划或控制失败后清理局部代价地图并继续对同一目标重规划；不会执行无关的固定 90°旋转。
+
+### 当前 footprint 与真实模型
+
+Nav2 当前 footprint：
+
+```text
+x = [-0.16, 0.18]m
+y = [-0.09, 0.09]m
+```
+
+RViz 中 Go2 外观使用官方完整 URDF/DAE，约为 `0.70 × 0.31 × 0.40m`。显示模型与导航 footprint 是两套不同用途的数据：前者帮助观察真实机身比例，后者是为了当前密集柱区通行而保留的紧凑规划包络。紧凑 footprint 不能证明真实机身一定不会碰撞，柱间穿行仍必须低速实机验证。
+
+雷达导航 TF 当前保持：
+
+```text
+base_link -> utlidar_lidar = [0.22, 0, 0.43]
+```
+
+## 7. 定位与自动恢复
+
+- AMCL 实际订阅 `/scan`，输出 `map -> odom`。
+- `amcl_pose_recorder.py` 将最后位姿保存到运行目录 `state/last_amcl_pose.json`；该运行状态不会提交 Git。
+- `refine_initial_pose.py --loop --interval 3` 随总 launch 自动运行。
+- 启动后前 20 秒只观察。
+- 仅在机器人静止且扫描-地图评分连续 3 次超过 0.16 时考虑恢复。
+- 附近搜索范围为约 `±0.25m / ±10°`；新结果必须把评分降低至少 40%，且最终小于 0.12，才会重新发布 AMCL 位姿。
+- 持续不一致时会清空一次局部 costmap，恢复冷却 15 秒，避免反复清图和定位跳动。
+
+## 8. 运行状态验证
+
+进入环境：
 
 ```bash
-cd Target_Detect
-
-# 训练自定义模型 (可选)
-python yolov5/train.py --data custom_data.yaml --weights yolov5s.pt
-
-# 监控目录配置
-# WATCH_DIR    = "./img/pred"    # 输入图片目录
-# DETECTED_DIR = "./img/true"    # 检测结果目录
-# EMPTY_DIR    = "./img/false"   # 无目标目录
+source /home/unitree/lhy-new/scripts/env.sh
 ```
 
-### WebRTC 通信 (`go2_webrtc_connect/`)
-
-实现浏览器与机器人的实时通信：
+检查关键 lifecycle：
 
 ```bash
-cd go2_webrtc_connect
-
-# 安装依赖
-pip install -r requirements.txt
-
-# 启动WebRTC服务
-python go2_webrtc_driver/webrtc_driver.py
-
-# 在浏览器中打开 dashboard.html
+ros2 lifecycle get /amcl
+ros2 lifecycle get /planner_server
+ros2 lifecycle get /controller_server
+ros2 lifecycle get /bt_navigator
 ```
 
-**Web 控制面板：**
+正常结果应为 `active [3]`。
 
-<p align="center">
-  <img src="assets/dashboard.jpeg" alt="Web控制面板" width="600">
-</p>
+检查关键话题：
 
-控制面板提供：
-- 启动建图、规划路线、启动识别、执行路径等功能按钮
-- 目标识别结果实时显示
-
-## 核心脚本说明
-
-| 脚本 | 路径 | 功能 | 参数 |
-|------|------|------|------|
-| `path_planner.py` | `go2_ros2_ws/` | 交互式路径规划 | `map.yaml` |
-| `path_runner.py` | `go2_ros2_ws/` | 路径执行器 | 读取`commands.yaml` |
-| `path_simulate.py` | `go2_ros2_ws/` | 路径仿真测试 | 无 |
-| `display_video.py` | `go2_ros2_ws/` | 视频流显示 | 无 |
-| `monitor_detect_target.py` | `Target_Detect/` | 目标检测监控 | 无 |
-
-## 常见问题
-
-### Q: path_runner.py 报错 "No such file or directory: 'commands.yaml'"
-**A:** 确保在包含 commands.yaml 的目录下运行脚本：
 ```bash
-cd go2_ros2_ws
-python3 path_runner.py
+ros2 topic info /utlidar/cloud -v
+ros2 topic info /utlidar/cloud_deskewed -v
+ros2 topic info /utlidar/robot_odom -v
+ros2 topic info /scan -v
+ros2 topic info /amcl_pose -v
+ros2 topic info /cmd_vel_nav -v
 ```
 
-### Q: 连接机器人失败
-**A:** 检查以下几点：
-1. 确认机器人IP地址正确（修改path_runner.py第145行）
-2. 确认机器人和电脑在同一网络
-3. 确认机器人已开机并进入可控制状态
-4. 尝试ping机器人IP: `ping 192.168.123.161`
+检查 TF：
 
-### Q: YOLOv5模型加载失败
-**A:**
-1. 确认已安装torch: `pip install torch torchvision`
-2. 确认模型文件存在: `ls Target_Detect/model/best.pt`
-3. 如没有模型，需先训练或下载预训练模型
-
-### Q: ROS2包编译失败
-**A:**
 ```bash
-# 清理后重新编译
-rm -rf build install log
-colcon build --symlink-install
-
-# 或仅编译特定包
-colcon build --packages-select go2_core
+ros2 run tf2_ros tf2_echo map base_link
+ros2 run tf2_ros tf2_echo base_link utlidar_lidar
 ```
 
-### Q: SLAM建图时地图不更新
-**A:**
-1. 确认机器人正在移动
-2. 检查激光雷达/摄像头数据: `ros2 topic list | grep scan`
-3. 在RViz中添加Map显示，选择话题 `/map`
+查看日志：
 
-### Q: WebRTC连接失败
-**A:**
-1. 确认浏览器支持WebRTC (Chrome/Firefox/Edge)
-2. 检查防火墙设置
-3. 确认机器人IP和端口正确
-
-## 网络配置
-
-### 网络拓扑
-
-本项目使用**网线直连**方式连接机器人和控制电脑：
-
-```
-[Go2机器人] <--网线--> [控制电脑]
+```bash
+tail -f /home/unitree/lhy-new/logs/nav2_launch.log
+tail -f /home/unitree/lhy-new/logs/rviz2.log
 ```
 
-无需路由器，直接通过网线连接即可通信。
+进程存在不代表系统可用；必须同时确认真实话题样本、TF、lifecycle 和日志。
 
-### IP配置
+## 9. 常见故障
 
-- Go2机器人: `192.168.123.161`
-- 控制电脑: `192.168.123.xxx` (同网段)
+### `/scan was not generated`
 
-### 默认IP配置
+先检查三个上游：
 
-- Go2机器人: `192.168.123.161`
-- 控制电脑: `192.168.123.xxx` (同网段)
+```bash
+source /home/unitree/lhy-new/scripts/env.sh
+python3 /home/unitree/lhy-new/scripts/sensor_probe.py /utlidar/cloud cloud
+python3 /home/unitree/lhy-new/scripts/sensor_probe.py /utlidar/cloud_deskewed cloud
+python3 /home/unitree/lhy-new/scripts/sensor_probe.py /utlidar/robot_odom odom
+```
 
-如需修改，编辑对应脚本中的IP地址。
+任何一个没有真实样本，都不应继续实机导航。
 
-## 硬件要求
+### `Invalid frame ID "map"`
 
-- **机器人**: Unitree Go2 EDU
-- **计算单元**:
-  - 推荐: NVIDIA Jetson Orin Nano / x86工控机
-  - 最低: 4核CPU, 8GB RAM
-- **传感器**:
-  - 激光雷达 (可选但推荐)
-  - 摄像头 (用于目标检测)
+通常表示 map_server/AMCL 尚未 active、地图文件错误或 launch 已退出。检查 lifecycle、`/map` 和 `map -> base_link`，不要只看进程 PID。
 
-## 许可证
+### 雷达点与地图明显错位
 
-本项目各模块遵循其原始许可证：
-- ROS2 相关: BSD-3-Clause / Apache-2.0
-- YOLOv5: GPL-3.0
-- Unitree SDK: 参见 `unitree_sdk2/LICENSE`
+先停止发目标，让狗静止；在 RViz 用 `2D Pose Estimate` 设置正确位置和朝向。观察一致性守护日志，确认不是动态障碍或单次反射后再决定是否清图。
 
-## 致谢
+### RViz 没有模型或只有腿
 
-- [Unitree Robotics](https://www.unitree.com/)
-- [ROS2](https://docs.ros.org/)
-- [SLAM Toolbox](https://github.com/SteveMacenski/slam_toolbox)
-- [YOLOv5](https://github.com/ultralytics/yolov5)
+检查：
 
-## 联系我们
+```bash
+source /home/unitree/lhy-new/scripts/env.sh
+ros2 pkg prefix go2_description
+ros2 topic info /joint_states
+ros2 run tf2_ros tf2_echo base_link FL_foot
+```
 
-如有问题或建议，欢迎提交 Issue 或 PR。
+如果日志出现 `Cannot locate resource package://go2_description/...`，需要重新编译描述包并完全重启旧 RViz 进程。
 
----
+### 狗在障碍前原地踏步
 
-<p align="center">Made with ❤️ for robotics</p>
+检查 `nav2_launch.log` 中的：
+
+```text
+Blocked predicted footprint collision
+No valid trajectories
+Transform data too old
+```
+
+三者分别代表安全过滤器禁止命令、DWB 没有有效轨迹、定位 TF 过期。不要直接通过继续缩小安全包络来掩盖原因。
+
+## 10. 已知限制
+
+- 原机雷达后方实时覆盖有限，后方主要依赖已建静态地图；未知或发生变化的后方障碍仍可能无法检测。
+- 3D 雷达压成 2D 后仍可能受到地面、腿部和反射点影响；当前已使用单帧、地面和邻域过滤，但不能替代真实低速验证。
+- 里程计存在足滑误差，AMCL 和扫描-地图一致性守护用于修正，但定位质量仍依赖地图结构和雷达可见特征。
+- 当前紧凑 footprint 是柱区通行取向，不等于真实 70cm 机身的完整硬碰撞外形。
+- 每次现场修改和验证证据记录在 `LHY_NEW_CORE_RECORD.md`。
+
+## 11. Git 中不保存的运行数据
+
+以下内容由实机启动后生成，不属于源码版本：
+
+```text
+logs/
+state/
+go2_ros2_ws/build/
+go2_ros2_ws/install/
+go2_ros2_ws/log/
+__pycache__/
+*.pyc
+*.bak
+.env
+```
+
+克隆仓库后必须重新执行 `scripts/build.sh` 生成本机安装空间。
